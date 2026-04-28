@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Chat Analyzer</title>
+<style>
+body { font-family: monospace; background:#111; color:#eee; padding:20px; }
+textarea { width:100%; height:200px; background:#000; color:#0f0; padding:10px; }
+button { margin:5px; padding:8px 12px; }
+#output { white-space:pre-wrap; background:#000; padding:10px; margin-top:10px; }
+</style>
+</head>
+
+<body>
+
+<h2>Chat Analyzer (Mask + Classify)</h2>
+
+<textarea id="input" placeholder="Paste chats separated by ---"></textarea><br>
+
+<button onclick="processAll()">Process All</button>
+<button onclick="downloadCSV()">Download CSV</button>
+
+<div id="output"></div>
+
+<script>
+
+// ===== MASK RULES =====
+const RULES = [
+  { tag: 'EMAIL', pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-z]{2,}/gi },
+  { tag: 'PHONE', pattern: /\+?\d[\d\s\-]{7,}/g },
+  { tag: 'ID', pattern: /\b\d{6,}\b/g },
+];
+
+// ===== CLASSIFIER =====
+function classifyChat(text) {
+  const t = text.toLowerCase();
+
+  if (t.includes("scam") || t.includes("lost money")) {
+    return { category: "EXTERNAL_FRUSTRATION", confidence: "Medium", actionable: "No" };
+  }
+
+  if (t.includes("what") || t.includes("???")) {
+    return { category: "USER_CONFUSION", confidence: "Medium", actionable: "Yes" };
+  }
+
+  if (t.includes("error") || t.includes("not working")) {
+    return { category: "WRONG_OR_INSUFFICIENT_ANSWER", confidence: "Medium", actionable: "Yes" };
+  }
+
+  if (t.length < 5) {
+    return { category: "SPAM_OR_IRRELEVANT", confidence: "High", actionable: "No" };
+  }
+
+  return { category: "BOT_UNDERSTANDING_FAILURE", confidence: "Low", actionable: "Yes" };
+}
+
+// ===== MAIN PIPELINE =====
+function processAll() {
+  const raw = document.getElementById('input').value;
+
+  if (!raw.trim()) {
+    alert("Please paste some chats first");
+    return;
+  }
+
+  const chats = raw.split(/\n?---+\n?/);
+
+  let output = "";
+  let results = [];
+
+  chats.forEach((chat, i) => {
+    let text = chat.trim();
+    if (!text) return;
+
+    // MASKING
+    RULES.forEach(rule => {
+      text = text.replace(rule.pattern, `[${rule.tag}]`);
+    });
+
+    // CLASSIFY
+    const cls = classifyChat(text);
+
+    results.push({
+      chat: text,
+      category: cls.category,
+      confidence: cls.confidence,
+      actionable: cls.actionable
+    });
+
+    output += `Chat ${i+1}:
+${text}
+Category: ${cls.category}
+Confidence: ${cls.confidence}
+Actionable: ${cls.actionable}
+
+---
+`;
+  });
+
+  document.getElementById('output').textContent = output;
+  window.results = results;
+}
+
+// ===== CSV DOWNLOAD =====
+function downloadCSV() {
+  if (!window.results) return alert("Run Process All first");
+
+  let csv = "Chat,Category,Confidence,Actionable\n";
+
+  window.results.forEach(r => {
+    let safe = r.chat.replace(/"/g,'""');
+    csv += `"${safe}","${r.category}","${r.confidence}","${r.actionable}"\n`;
+  });
+
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'analysis.csv';
+  a.click();
+}
+
+</script>
+
+</body>
+</html>
